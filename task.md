@@ -1,23 +1,29 @@
 # 🏒 Harris Hockey — Website Task Board
 
 > **Project**: Harris Hockey Official Website, CMS & Interactive Booking Schedule
-> **Stack**: React (Vite) + TypeScript + Tailwind CSS + Lucide Icons
+> **Stack**: React (Vite) + TypeScript + Tailwind CSS + Lucide Icons + Supabase
 > **Inspiration**: [Pro Performance Hockey Club](https://properformancehockeyclub.com/)
 > **Content Source**: [website template.docx](file:///C:/Users/cwein/OneDrive/Documents/Downloads/website%20template.docx)
 > **Logo**: `image1.png` (HH Harris Hockey Emblem)
+> **Live Site**: [https://harris-hockey.vercel.app](https://harris-hockey.vercel.app)
+> **GitHub**: [https://github.com/Cweinholtz-24/harris-hockey](https://github.com/Cweinholtz-24/harris-hockey)
 > **Workflows Active**: `task-management.md`, `no-browser-dialogs.md`, `git-accounts.md`, `google-auth.md`, `handoff-doc.md`, `security-soc.md`
 
 ---
 
 ## 📋 To Do
 
-### 🚀 Future Enhancements / Next Sprint
+### 🚀 Sprint 2: Supabase Cloud Backend, Coach Auth & Production Automation
 
 | # | Item | Priority | Notes |
 |---|------|----------|-------|
-| 34 | [ ] Add online payment gateway integration (Stripe / Square) when Coach Harris is ready | Medium | Expand from reservation confirmation to direct credit card processing |
-| 35 | [ ] Automated SMS / Email booking confirmations and reminder notifications | Low | Optional Twilio / SendGrid webhook integration |
-| 36 | [ ] Coach Harris custom video upload direct S3 / Cloudflare Stream pipeline | Low | Optional direct video asset hosting |
+| 34 | [ ] Install `@supabase/supabase-js` and configure Supabase client (`src/lib/supabase.ts`) | High | Environment variables for URL and public anon key |
+| 35 | [ ] Initialize Supabase PostgreSQL schema (`programs`, `schedule_slots`, `registrations`, `videos`, `inquiries`, `site_settings`) | High | Full SQL DDL with RLS policies |
+| 36 | [ ] Implement Supabase Realtime slot capacity synchronization in `SiteContext.tsx` | High | Instant live update across parent devices when spots are booked |
+| 37 | [ ] Setup Supabase Coach Authentication for 5 coaches (Email / Password + Role RLS) | High | Replaces client-side passcode with secure JWT sessions |
+| 38 | [ ] Integrate Stripe Checkout / Elements for instant online clinic card & Apple Pay payments (Tier 2) | High | $30 single / $50 double direct charge |
+| 39 | [ ] Implement Resend transactional email confirmations with `.ics` calendar invites (Tier 2) | Medium | Automatic email receipt to parents + coach alert |
+| 40 | [ ] Connect custom domain (`harrishockey.com`) on Vercel with SSL | Medium | Final DNS verification |
 
 ---
 
@@ -70,5 +76,6 @@
 - [x] 31. Cross-browser dialog check (verified zero instances of native `alert`, `confirm`, `prompt`).
 - [x] 32. Build, lint, and end-to-end testing (clean TypeScript & Vite production build).
 - [x] 33. Update `CLAUDE.md` handoff documentation following `handoff-doc.md`.
+- [x] 34. Deploy to Vercel production at `https://harris-hockey.vercel.app` with GitHub automated CI/CD.
 
 </details>
