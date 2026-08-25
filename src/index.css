@@ -1,0 +1,81 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    @apply bg-hockey-navy text-slate-100 font-sans antialiased selection:bg-hockey-ice selection:text-hockey-navy;
+    background-image: 
+      radial-gradient(ellipse 80% 50% at 50% -20%, rgba(0, 168, 232, 0.12), transparent),
+      radial-gradient(circle at 80% 20%, rgba(0, 102, 204, 0.08), transparent),
+      radial-gradient(circle at 20% 80%, rgba(0, 240, 255, 0.04), transparent);
+    background-attachment: fixed;
+  }
+  
+  h1, h2, h3, h4, h5, h6 {
+    @apply font-display tracking-wide uppercase;
+  }
+}
+
+/* Custom Ice Glass & Glow Effects */
+.glass-panel {
+  background: rgba(15, 29, 56, 0.7);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(100, 210, 255, 0.12);
+}
+
+.glass-panel-hover {
+  transition: all 0.3s ease;
+}
+
+.glass-panel-hover:hover {
+  background: rgba(20, 38, 72, 0.85);
+  border-color: rgba(0, 168, 232, 0.35);
+  box-shadow: 0 10px 30px -10px rgba(0, 168, 232, 0.25);
+  transform: translateY(-2px);
+}
+
+.ice-border-glow {
+  box-shadow: 0 0 20px rgba(0, 168, 232, 0.2), inset 0 0 15px rgba(0, 168, 232, 0.05);
+}
+
+.text-gradient-ice {
+  background: linear-gradient(135deg, #ffffff 0%, #a5f3fc 50%, #00a8e8 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.text-gradient-gold {
+  background: linear-gradient(135deg, #fffbeb 0%, #fde047 50%, #eab308 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+/* Custom Scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: #060d1f;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #1e3258;
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #00a8e8;
+}
+
+@keyframes pulseGlow {
+  0%, 100% { opacity: 0.4; }
+  50% { opacity: 0.8; }
+}
+
+.animate-glow {
+  animation: pulseGlow 3s ease-in-out infinite;
+}
