@@ -67,15 +67,13 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenInquiry }) => {
       )}
 
       {/* Main Navbar */}
-      <nav className={`transition-all duration-300 ${
-        isScrolled 
-          ? 'bg-hockey-navy/95 backdrop-blur-md border-b border-hockey-border/80 shadow-2xl py-3' 
-          : 'bg-gradient-to-b from-hockey-navy/90 to-transparent py-4'
+      <nav className={`transition-all duration-300 bg-hockey-navy/95 backdrop-blur-md border-b border-slate-800 shadow-2xl ${
+        isScrolled ? 'py-2 sm:py-2.5' : 'py-3 sm:py-3.5'
       }`}>
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between">
           {/* Brand Logo */}
-          <a href="#" className="flex items-center gap-3 group">
-            <div className="relative w-11 h-11 rounded-full overflow-hidden bg-hockey-dark border-2 border-hockey-ice/40 group-hover:border-hockey-ice transition-all shadow-lg shadow-hockey-ice/10 flex items-center justify-center p-1">
+          <a href="#" className="flex items-center gap-3.5 group py-1">
+            <div className="relative w-14 h-14 sm:w-16 sm:h-16 rounded-full overflow-hidden bg-white border-2 border-hockey-ice/60 group-hover:border-hockey-ice transition-all shadow-xl shadow-hockey-ice/20 flex items-center justify-center p-1 group-hover:scale-105 shrink-0">
               <img 
                 src="/logo.png" 
                 alt="Harris Hockey" 
@@ -86,10 +84,10 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenInquiry }) => {
               />
             </div>
             <div className="flex flex-col">
-              <span className="font-display font-black text-xl tracking-wider text-white group-hover:text-hockey-ice transition-colors">
+              <span className="font-display font-black text-xl sm:text-2xl tracking-wider text-white group-hover:text-hockey-ice transition-colors leading-tight">
                 HARRIS <span className="text-hockey-ice">HOCKEY</span>
               </span>
-              <span className="text-[10px] tracking-widest text-slate-400 font-semibold uppercase -mt-1">
+              <span className="text-[10px] sm:text-[11px] tracking-widest text-slate-300 font-bold uppercase mt-0.5">
                 Elite Skill Development
               </span>
             </div>

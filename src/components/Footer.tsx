@@ -20,13 +20,18 @@ export const Footer: React.FC<FooterProps> = ({ onOpenWaiver, onOpenInquiry }) =
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-10 mb-12">
           {/* Brand Info */}
           <div className="space-y-4">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-full overflow-hidden bg-hockey-dark border border-hockey-ice/40 p-1 flex items-center justify-center">
+            <div className="flex items-center gap-4">
+              <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-full overflow-hidden bg-white border-2 border-hockey-ice/50 p-1.5 flex items-center justify-center shadow-xl shadow-hockey-ice/20 shrink-0">
                 <img src="/logo.png" alt="Harris Hockey" className="w-full h-full object-contain" />
               </div>
-              <span className="font-display font-black text-xl text-white tracking-wider">
-                HARRIS <span className="text-hockey-ice">HOCKEY</span>
-              </span>
+              <div className="flex flex-col">
+                <span className="font-display font-black text-2xl text-white tracking-wider leading-tight">
+                  HARRIS <span className="text-hockey-ice">HOCKEY</span>
+                </span>
+                <span className="text-xs text-slate-400 font-semibold uppercase tracking-widest">
+                  Elite Skill Development
+                </span>
+              </div>
             </div>
             <p className="text-xs text-slate-400 leading-relaxed">
               {settings.tagline}

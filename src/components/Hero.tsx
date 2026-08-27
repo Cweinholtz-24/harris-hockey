@@ -11,7 +11,7 @@ export const Hero: React.FC<HeroProps> = ({ onOpenVideo, onOpenInquiry }) => {
   const { settings } = useSite();
 
   return (
-    <section className="relative min-h-[90vh] flex items-center justify-center pt-28 pb-16 overflow-hidden">
+    <section className="relative min-h-[92vh] flex items-center justify-center pt-36 sm:pt-44 pb-20 overflow-hidden">
       {/* Background Graphic & Dark Overlay */}
       <div className="absolute inset-0 z-0">
         <img 
@@ -24,6 +24,20 @@ export const Hero: React.FC<HeroProps> = ({ onOpenVideo, onOpenInquiry }) => {
       </div>
 
       <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
+        {/* Large Brand Emblem in Hero */}
+        <div className="flex justify-center mb-6 animate-fade-in">
+          <div className="relative group">
+            <div className="absolute -inset-1 bg-gradient-to-r from-hockey-blue via-hockey-ice to-cyan-400 rounded-full blur-md opacity-60 group-hover:opacity-100 transition duration-500 group-hover:duration-200 animate-pulse-slow"></div>
+            <div className="relative w-28 h-28 sm:w-36 sm:h-36 rounded-full overflow-hidden bg-white p-2.5 shadow-2xl shadow-hockey-ice/30 ring-4 ring-hockey-ice/50 flex items-center justify-center transform group-hover:scale-105 transition-transform duration-300">
+              <img 
+                src="/logo.png" 
+                alt="Harris Hockey Emblem" 
+                className="w-full h-full object-contain"
+              />
+            </div>
+          </div>
+        </div>
+
         {/* Top Highlight Badge */}
         <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-hockey-blue/20 border border-hockey-ice/40 backdrop-blur-md mb-6 animate-fade-in">
           <Flame className="w-4 h-4 text-hockey-ice animate-bounce" />
