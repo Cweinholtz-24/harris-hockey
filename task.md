@@ -77,5 +77,6 @@
 - [x] 32. Build, lint, and end-to-end testing (clean TypeScript & Vite production build).
 - [x] 33. Update `CLAUDE.md` handoff documentation following `handoff-doc.md`.
 - [x] 34. Deploy to Vercel production at `https://harris-hockey.vercel.app` with GitHub automated CI/CD.
+- [x] 35. Update clean high-res logo emblem asset and enlarge across Navbar, Hero, and Footer.
 
 </details>
