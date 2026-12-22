@@ -33,6 +33,9 @@ npm run build
 
 # Preview build locally
 npm run preview
+
+# Goes live: Vercel publishes every push to master to production
+git push origin master
 ```
 
 ---
