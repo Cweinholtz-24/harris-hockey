@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useSite } from '../../context/SiteContext';
 import { 
   X, 
@@ -24,16 +24,20 @@ import { VideoManager } from './VideoManager';
 import { SlotManagerModal } from './SlotManagerModal';
 import { RosterModal } from '../modals/RosterModal';
 import { ConfirmModal } from '../modals/ConfirmModal';
-import { ScheduleSlot } from '../../types';
+import { InquirySubmission, ScheduleSlot } from '../../types';
 
 export const AdminDashboard: React.FC = () => {
   const { 
     isAdminOpen, 
     setIsAdminOpen, 
     isAdminAuthenticated, 
-    setIsAdminAuthenticated,
-    settings,
-    updateSettings,
+    checkAdminSession,
+    signIn,
+    signOut,
+    refreshAdminData,
+    adminReady,
+    adminSlots,
+    adminError,
     announcement,
     updateAnnouncement,
     inquiries,
@@ -47,23 +51,36 @@ export const AdminDashboard: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'calendar' | 'programs' | 'videos' | 'inquiries' | 'settings'>('calendar');
   const [passcode, setPasscode] = useState('');
   const [passError, setPassError] = useState('');
+  const [isBusy, setIsBusy] = useState(false);
   const [slotManagerOpen, setSlotManagerOpen] = useState(false);
   const [selectedSlotForEdit, setSelectedSlotForEdit] = useState<ScheduleSlot | null>(null);
-  const [rosterSlot, setRosterSlot] = useState<ScheduleSlot | null>(null);
+  const [rosterSlotId, setRosterSlotId] = useState<string | null>(null);
+  const rosterSlot = adminSlots.find(s => s.id === rosterSlotId) ?? null;
   const [showResetConfirm, setShowResetConfirm] = useState(false);
+  const [deleteInquiryTarget, setDeleteInquiryTarget] = useState<InquirySubmission | null>(null);
   const [importStatus, setImportStatus] = useState<string>('');
+
+  const busyWhile = async (work: Promise<unknown>) => {
+    setIsBusy(true);
+    await work;
+    setIsBusy(false);
+  };
+
+  // A coach who signed in on this device in the last days goes straight in.
+  useEffect(() => {
+    if (isAdminOpen) busyWhile(checkAdminSession());
+  }, [isAdminOpen]);
 
   if (!isAdminOpen) return null;
 
-  // Passcode gate
-  const handleAuthSubmit = (e: React.FormEvent) => {
+  // The server checks the passcode. This page does not know it.
+  const handleAuthSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (passcode.trim() === settings.adminPasscode || passcode.trim() === 'hockey2026') {
-      setIsAdminAuthenticated(true);
-      setPassError('');
-    } else {
-      setPassError('Invalid passcode. Default is "hockey2026".');
-    }
+    setPassError('');
+    await busyWhile(signIn(passcode).then(problem => {
+      if (problem) setPassError(problem);
+      else setPasscode('');
+    }));
   };
 
   const handleExport = () => {
@@ -85,7 +102,7 @@ export const AdminDashboard: React.FC = () => {
       const content = event.target?.result as string;
       const success = importDataJSON(content);
       if (success) {
-        setImportStatus('Data imported successfully!');
+        setImportStatus('Website content imported.');
         setTimeout(() => setImportStatus(''), 3000);
       } else {
         setImportStatus('Import failed. Invalid JSON format.');
@@ -115,13 +132,23 @@ export const AdminDashboard: React.FC = () => {
 
           <div className="flex items-center gap-3">
             {isAdminAuthenticated && (
-              <button
-                onClick={() => setIsAdminAuthenticated(false)}
-                className="p-2 text-slate-400 hover:text-amber-400 transition-colors"
-                title="Lock Session"
-              >
-                <LogOut className="w-5 h-5" />
-              </button>
+              <>
+                <button
+                  onClick={() => busyWhile(refreshAdminData())}
+                  disabled={isBusy}
+                  className="p-2 text-slate-400 hover:text-hockey-ice transition-colors"
+                  title="Refresh bookings and inquiries"
+                >
+                  <RefreshCw className={`w-5 h-5 ${isBusy ? 'animate-spin' : ''}`} />
+                </button>
+                <button
+                  onClick={() => signOut()}
+                  className="p-2 text-slate-400 hover:text-amber-400 transition-colors"
+                  title="Sign out on this device"
+                >
+                  <LogOut className="w-5 h-5" />
+                </button>
+              </>
             )}
             <button
               onClick={() => setIsAdminOpen(false)}
@@ -132,6 +159,12 @@ export const AdminDashboard: React.FC = () => {
             </button>
           </div>
         </div>
+
+        {isAdminAuthenticated && adminError && (
+          <div role="alert" className="px-6 py-3 bg-red-500/20 border-b border-red-500/40 text-red-200 text-xs font-semibold">
+            {adminReady ? 'That did not go through' : 'The schedule and inquiries could not be loaded'}: {adminError}
+          </div>
+        )}
 
         {/* Content Area */}
         {!isAdminAuthenticated ? (
@@ -156,16 +189,28 @@ export const AdminDashboard: React.FC = () => {
                   onChange={(e) => setPasscode(e.target.value)}
                   placeholder="Enter passcode..."
                   className="w-full px-4 py-2.5 bg-hockey-dark border border-slate-700 rounded-xl text-white text-center tracking-widest text-sm focus:outline-none focus:border-hockey-ice"
+                  autoComplete="current-password"
                   autoFocus
                 />
                 <button
                   type="submit"
-                  className="w-full py-3 bg-gradient-to-r from-hockey-blue to-hockey-ice text-hockey-navy font-bold text-xs uppercase tracking-wider rounded-xl shadow-lg hover:brightness-110 transition-all"
+                  disabled={isBusy}
+                  className="disabled:opacity-60 w-full py-3 bg-gradient-to-r from-hockey-blue to-hockey-ice text-hockey-navy font-bold text-xs uppercase tracking-wider rounded-xl shadow-lg hover:brightness-110 transition-all"
                 >
-                  Unlock Admin Dashboard
+                  {isBusy ? 'Checking...' : 'Unlock Admin Dashboard'}
                 </button>
               </form>
             </div>
+          </div>
+        ) : !adminReady ? (
+          <div className="flex-1 flex items-center justify-center p-6">
+            <button
+              onClick={() => busyWhile(refreshAdminData())}
+              disabled={isBusy}
+              className="px-5 py-3 bg-hockey-blue hover:bg-hockey-ice hover:text-hockey-navy text-white font-bold text-xs uppercase rounded-xl disabled:opacity-60"
+            >
+              {isBusy ? 'Loading...' : 'Try again'}
+            </button>
           </div>
         ) : (
           /* Authenticated Dashboard */
@@ -225,13 +270,19 @@ export const AdminDashboard: React.FC = () => {
 
             {/* Main Content View */}
             <div className="flex-1 p-6 overflow-y-auto bg-hockey-dark/95">
+              {(activeTab === 'programs' || activeTab === 'videos' || activeTab === 'settings') && (
+                <p className="mb-4 p-3 bg-amber-500/10 border border-amber-500/30 rounded-xl text-amber-200 text-xs">
+                  Changes on this tab are saved in this browser only. Visitors do not see them yet.
+                </p>
+              )}
+
               {activeTab === 'calendar' && (
                 <AdminCalendar
                   onOpenSlotManager={(slot) => {
                     setSelectedSlotForEdit(slot || null);
                     setSlotManagerOpen(true);
                   }}
-                  onOpenRoster={(slot) => setRosterSlot(slot)}
+                  onOpenRoster={(slot) => setRosterSlotId(slot.id)}
                 />
               )}
 
@@ -261,7 +312,8 @@ export const AdminDashboard: React.FC = () => {
                             <div className="text-xs text-slate-300 mb-1">
                               <span>Phone: <a href={`tel:${inq.phone}`} className="text-hockey-ice underline">{inq.phone}</a></span> &bull; 
                               <span> Email: <a href={`mailto:${inq.email}`} className="text-hockey-ice underline ml-1">{inq.email}</a></span> &bull; 
-                              <span className="ml-1">Tier: {inq.playerAgeLevel}</span>
+                              <span className="ml-1">Tier: {inq.playerAgeLevel}</span> &bull; 
+                              <span className="ml-1">Location: {inq.preferredLocation}</span>
                             </div>
                             {inq.message && (
                               <p className="text-xs text-slate-400 italic bg-hockey-navy/60 p-2 rounded border border-slate-800">
@@ -273,7 +325,7 @@ export const AdminDashboard: React.FC = () => {
                           <div className="flex items-center gap-2">
                             <select
                               value={inq.status}
-                              onChange={(e) => updateInquiryStatus(inq.id, e.target.value as any)}
+                              onChange={(e) => updateInquiryStatus(inq.id, e.target.value as InquirySubmission['status'])}
                               className="px-2.5 py-1 bg-hockey-card border border-slate-700 rounded text-xs text-white"
                             >
                               <option value="New">New</option>
@@ -282,7 +334,8 @@ export const AdminDashboard: React.FC = () => {
                               <option value="Archived">Archived</option>
                             </select>
                             <button
-                              onClick={() => deleteInquiry(inq.id)}
+                              onClick={() => setDeleteInquiryTarget(inq)}
+                              aria-label={`Delete the inquiry from ${inq.name}`}
                               className="p-1 text-slate-500 hover:text-red-400"
                             >
                               <X className="w-4 h-4" />
@@ -342,7 +395,7 @@ export const AdminDashboard: React.FC = () => {
                   {/* 1-Click Backup & Restore */}
                   <div className="glass-panel p-6 rounded-2xl border border-slate-800 space-y-4">
                     <h3 className="text-lg font-bold text-white">Data Backup & Portability</h3>
-                    <p className="text-xs text-slate-400">Export your schedule, bookings, and website content to JSON for instant backup or transfers.</p>
+                    <p className="text-xs text-slate-400">Export the schedule, bookings, inquiries and website content to one file. Importing a file brings back the website content only; the schedule, bookings and inquiries stay as they are on the server.</p>
                     
                     {importStatus && (
                       <div className="p-2.5 bg-hockey-blue/20 text-hockey-ice border border-hockey-ice/30 rounded-xl text-xs">
@@ -391,14 +444,14 @@ export const AdminDashboard: React.FC = () => {
         <RosterModal
           isOpen={rosterSlot !== null}
           slot={rosterSlot}
-          onClose={() => setRosterSlot(null)}
+          onClose={() => setRosterSlotId(null)}
         />
 
         {/* Reset Confirmation Modal */}
         <ConfirmModal
           isOpen={showResetConfirm}
-          title="Reset All Site Data?"
-          message="This will reset all customized programs, slots, videos, and bookings back to the fresh initial template. All current edits will be overwritten."
+          title="Reset Website Content?"
+          message="This puts the programs, videos, reviews and banner back to the original template. The schedule, bookings and inquiries are not touched."
           confirmLabel="Reset Data"
           variant="danger"
           onConfirm={() => {
@@ -406,6 +459,19 @@ export const AdminDashboard: React.FC = () => {
             setShowResetConfirm(false);
           }}
           onCancel={() => setShowResetConfirm(false)}
+        />
+
+        <ConfirmModal
+          isOpen={deleteInquiryTarget !== null}
+          title="Delete Inquiry"
+          message={`Delete the inquiry from ${deleteInquiryTarget?.name ?? ''}? This cannot be undone. Choose "Archived" instead to keep it.`}
+          confirmLabel="Delete Inquiry"
+          variant="danger"
+          onConfirm={() => {
+            if (deleteInquiryTarget) deleteInquiry(deleteInquiryTarget.id);
+            setDeleteInquiryTarget(null);
+          }}
+          onCancel={() => setDeleteInquiryTarget(null)}
         />
       </div>
     </div>

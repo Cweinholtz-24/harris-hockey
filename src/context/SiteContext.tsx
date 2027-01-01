@@ -6,12 +6,11 @@ import {
   TestimonialItem, 
   SiteAnnouncement, 
   SiteSettings, 
-  BookingRegistration, 
   InquirySubmission 
 } from '../types';
+import { AdminData, api, ApiError, BookingReceipt, BookingRequest, InquiryRequest, SlotFields } from '../lib/api';
 import { 
   INITIAL_PROGRAMS, 
-  INITIAL_SLOTS, 
   INITIAL_VIDEOS, 
   INITIAL_TESTIMONIALS, 
   INITIAL_ANNOUNCEMENT, 
@@ -20,34 +19,41 @@ import {
 
 interface SiteContextType {
   programs: ProgramItem[];
-  slots: ScheduleSlot[];
+  slots: ScheduleSlot[]; // what visitors see: sessions from today on, without the players
+  scheduleStatus: 'loading' | 'ready' | 'failed';
   videos: VideoItem[];
   testimonials: TestimonialItem[];
   announcement: SiteAnnouncement;
   settings: SiteSettings;
-  inquiries: InquirySubmission[];
   isAdminOpen: boolean;
   isAdminAuthenticated: boolean;
+  adminReady: boolean; // the schedule and inbox below have arrived from the server
+  adminSlots: ScheduleSlot[]; // every session, with its players
+  inquiries: InquirySubmission[];
+  adminError: string; // the last change or refresh that did not reach the server
   
   // Admin UI State
   setIsAdminOpen: (open: boolean) => void;
-  setIsAdminAuthenticated: (auth: boolean) => void;
+  checkAdminSession: () => Promise<void>;
+  signIn: (passcode: string) => Promise<string | null>; // answers what went wrong
+  signOut: () => Promise<void>;
+  refreshAdminData: () => Promise<boolean>;
 
   // Program Management
   updateProgram: (program: ProgramItem) => void;
   addProgram: (program: ProgramItem) => void;
   deleteProgram: (id: string) => void;
 
-  // Slot & Scheduling Management (Zero-Duplication Engine)
-  addSlot: (slot: Omit<ScheduleSlot, 'id' | 'registrations'>) => ScheduleSlot;
-  addRecurringClinicSeries: (baseSlot: Omit<ScheduleSlot, 'id' | 'registrations'>, dates: string[]) => void;
-  duplicateSlot: (slotId: string, newDate?: string) => ScheduleSlot | null;
-  updateSlot: (slot: ScheduleSlot) => void;
-  deleteSlot: (id: string) => void;
+  // Schedule (saved on the server; each answers true once the server has saved it)
+  addSlot: (slot: SlotFields) => Promise<boolean>;
+  addRecurringClinicSeries: (baseSlot: SlotFields, dates: string[]) => Promise<boolean>;
+  duplicateSlot: (slotId: string) => Promise<boolean>;
+  updateSlot: (slot: ScheduleSlot) => Promise<boolean>;
+  deleteSlot: (id: string) => Promise<boolean>;
 
-  // Booking & Conflict Prevention
-  bookSlot: (slotId: string, registration: Omit<BookingRegistration, 'id' | 'createdAt' | 'status' | 'slotId' | 'programTitle' | 'date' | 'time' | 'location'>) => { success: boolean; error?: string; registration?: BookingRegistration };
-  cancelRegistration: (slotId: string, registrationId: string) => void;
+  // Bookings (throw an ApiError when nothing was booked)
+  bookSlot: (requestId: string, slotId: string, booking: BookingRequest) => Promise<BookingReceipt>;
+  cancelRegistration: (registrationId: string) => Promise<boolean>;
 
   // Video Management
   updateVideo: (video: VideoItem) => void;
@@ -63,9 +69,9 @@ interface SiteContextType {
   deleteTestimonial: (id: string) => void;
 
   // Inquiries
-  submitInquiry: (inquiry: Omit<InquirySubmission, 'id' | 'createdAt' | 'status'>) => void;
-  updateInquiryStatus: (id: string, status: InquirySubmission['status']) => void;
-  deleteInquiry: (id: string) => void;
+  submitInquiry: (requestId: string, inquiry: InquiryRequest) => Promise<void>;
+  updateInquiryStatus: (id: string, status: InquirySubmission['status']) => Promise<boolean>;
+  deleteInquiry: (id: string) => Promise<boolean>;
 
   // Backup & Restore
   exportDataJSON: () => string;
@@ -75,12 +81,16 @@ interface SiteContextType {
 
 const STORAGE_KEYS = {
   PROGRAMS: 'hh_programs_v1',
-  SLOTS: 'hh_slots_v1',
   VIDEOS: 'hh_videos_v1',
   TESTIMONIALS: 'hh_testimonials_v1',
   ANNOUNCEMENT: 'hh_announcement_v1',
-  SETTINGS: 'hh_settings_v1',
-  INQUIRIES: 'hh_inquiries_v1'
+  SETTINGS: 'hh_settings_v1'
+};
+
+// Settings saved by an older version, or in an older backup, still carry the old passcode.
+const withoutPasscode = (saved: SiteSettings & { adminPasscode?: string }): SiteSettings => {
+  const { adminPasscode: _old, ...settings } = saved;
+  return settings;
 };
 
 const SiteContext = createContext<SiteContextType | undefined>(undefined);
@@ -91,10 +101,8 @@ export const SiteProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return saved ? JSON.parse(saved) : INITIAL_PROGRAMS;
   });
 
-  const [slots, setSlots] = useState<ScheduleSlot[]>(() => {
-    const saved = localStorage.getItem(STORAGE_KEYS.SLOTS);
-    return saved ? JSON.parse(saved) : INITIAL_SLOTS;
-  });
+  const [slots, setSlots] = useState<ScheduleSlot[]>([]);
+  const [scheduleStatus, setScheduleStatus] = useState<SiteContextType['scheduleStatus']>('loading');
 
   const [videos, setVideos] = useState<VideoItem[]>(() => {
     const saved = localStorage.getItem(STORAGE_KEYS.VIDEOS);
@@ -113,25 +121,29 @@ export const SiteProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const [settings, setSettings] = useState<SiteSettings>(() => {
     const saved = localStorage.getItem(STORAGE_KEYS.SETTINGS);
-    return saved ? JSON.parse(saved) : INITIAL_SETTINGS;
-  });
-
-  const [inquiries, setInquiries] = useState<InquirySubmission[]>(() => {
-    const saved = localStorage.getItem(STORAGE_KEYS.INQUIRIES);
-    return saved ? JSON.parse(saved) : [];
+    return saved ? withoutPasscode(JSON.parse(saved)) : INITIAL_SETTINGS;
   });
 
   const [isAdminOpen, setIsAdminOpen] = useState<boolean>(false);
   const [isAdminAuthenticated, setIsAdminAuthenticated] = useState<boolean>(false);
+  const [adminData, setAdminData] = useState<AdminData | null>(null);
+  const [adminError, setAdminError] = useState<string>('');
+
+  useEffect(() => {
+    api.schedule()
+      .then(({ slots: found }) => {
+        setSlots(found.map(slot => ({ ...slot, registrations: [] })));
+        setScheduleStatus('ready');
+      })
+      .catch(() => setScheduleStatus('failed'));
+  }, []);
 
   // Sync state changes to localStorage
   useEffect(() => { localStorage.setItem(STORAGE_KEYS.PROGRAMS, JSON.stringify(programs)); }, [programs]);
-  useEffect(() => { localStorage.setItem(STORAGE_KEYS.SLOTS, JSON.stringify(slots)); }, [slots]);
   useEffect(() => { localStorage.setItem(STORAGE_KEYS.VIDEOS, JSON.stringify(videos)); }, [videos]);
   useEffect(() => { localStorage.setItem(STORAGE_KEYS.TESTIMONIALS, JSON.stringify(testimonials)); }, [testimonials]);
   useEffect(() => { localStorage.setItem(STORAGE_KEYS.ANNOUNCEMENT, JSON.stringify(announcement)); }, [announcement]);
   useEffect(() => { localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(settings)); }, [settings]);
-  useEffect(() => { localStorage.setItem(STORAGE_KEYS.INQUIRIES, JSON.stringify(inquiries)); }, [inquiries]);
 
   // Program Handlers
   const updateProgram = (updated: ProgramItem) => {
@@ -144,101 +156,78 @@ export const SiteProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setPrograms(prev => prev.filter(p => p.id !== id));
   };
 
+  // Admin sign-in and everything the server keeps. The server answers each change with the
+  // whole schedule and inbox as they are now, so two coaches never work from different lists.
+  const fromServer = async (change: Promise<AdminData>): Promise<boolean> => {
+    try {
+      setAdminData(await change);
+      setAdminError('');
+      return true;
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) {
+        setIsAdminAuthenticated(false);
+        setAdminData(null);
+      }
+      setAdminError((error as Error).message);
+      return false;
+    }
+  };
+
+  const refreshAdminData = () => fromServer(api.adminData());
+
+  const enterAdmin = async () => {
+    setIsAdminAuthenticated(true);
+    await refreshAdminData();
+  };
+
+  const checkAdminSession = async () => {
+    const { signedIn } = await api.isSignedIn().catch(() => ({ signedIn: false }));
+    if (signedIn) await enterAdmin();
+  };
+
+  const signIn = async (passcode: string): Promise<string | null> => {
+    try {
+      await api.signIn(passcode);
+    } catch (error) {
+      return (error as Error).message;
+    }
+    await enterAdmin();
+    return null;
+  };
+
+  const signOut = async () => {
+    try {
+      await api.signOut();
+    } catch {
+      setAdminError('Could not sign out. Check your connection and try again.');
+      return;
+    }
+    setIsAdminAuthenticated(false);
+    setAdminData(null);
+    setAdminError('');
+  };
+
   // Scheduling Handlers
-  const addSlot = (slotData: Omit<ScheduleSlot, 'id' | 'registrations'>): ScheduleSlot => {
-    const newSlot: ScheduleSlot = {
-      ...slotData,
-      id: 'slot-' + Date.now() + '-' + Math.random().toString(36).substr(2, 4),
-      registrations: []
-    };
-    setSlots(prev => [...prev, newSlot]);
-    return newSlot;
+  const slotFields = ({ id: _id, registrations: _players, bookedCount: _count, ...fields }: ScheduleSlot): SlotFields => fields;
+
+  const addSlot = (slot: SlotFields) => fromServer(api.addSlots([slot]));
+
+  const addRecurringClinicSeries = (baseSlot: SlotFields, dates: string[]) =>
+    fromServer(api.addSlots(dates.map(date => ({ ...baseSlot, date }))));
+
+  const duplicateSlot = async (slotId: string) => {
+    const existing = adminData?.slots.find(s => s.id === slotId);
+    return existing ? addSlot(slotFields(existing)) : false;
   };
 
-  const addRecurringClinicSeries = (baseSlot: Omit<ScheduleSlot, 'id' | 'registrations'>, dates: string[]) => {
-    const newSlots: ScheduleSlot[] = dates.map(d => ({
-      ...baseSlot,
-      id: 'slot-' + Date.now() + '-' + Math.random().toString(36).substr(2, 4) + '-' + d,
-      date: d,
-      registrations: []
-    }));
-    setSlots(prev => [...prev, ...newSlots]);
-  };
+  const updateSlot = (slot: ScheduleSlot) => fromServer(api.updateSlot({ ...slotFields(slot), id: slot.id }));
+  const deleteSlot = (id: string) => fromServer(api.deleteSlot(id));
+  const cancelRegistration = (registrationId: string) => fromServer(api.deleteBooking(registrationId));
 
-  const duplicateSlot = (slotId: string, newDate?: string): ScheduleSlot | null => {
-    const existing = slots.find(s => s.id === slotId);
-    if (!existing) return null;
-    const cloned: ScheduleSlot = {
-      ...existing,
-      id: 'slot-' + Date.now() + '-' + Math.random().toString(36).substr(2, 4),
-      date: newDate || existing.date,
-      registrations: []
-    };
-    setSlots(prev => [...prev, cloned]);
-    return cloned;
-  };
-
-  const updateSlot = (updated: ScheduleSlot) => {
-    setSlots(prev => prev.map(s => s.id === updated.id ? updated : s));
-  };
-
-  const deleteSlot = (id: string) => {
-    setSlots(prev => prev.filter(s => s.id !== id));
-  };
-
-  // Conflict-Free Booking Engine
-  const bookSlot = (
-    slotId: string, 
-    regData: Omit<BookingRegistration, 'id' | 'createdAt' | 'status' | 'slotId' | 'programTitle' | 'date' | 'time' | 'location'>
-  ): { success: boolean; error?: string; registration?: BookingRegistration } => {
-    const targetSlot = slots.find(s => s.id === slotId);
-    if (!targetSlot) {
-      return { success: false, error: 'Session not found or unavailable.' };
-    }
-
-    if (targetSlot.isLocked) {
-      return { success: false, error: 'This session is locked and not accepting new registrations.' };
-    }
-
-    if (targetSlot.registrations.length >= targetSlot.maxCapacity) {
-      return { success: false, error: 'This session is fully booked (Max capacity reached).' };
-    }
-
-    const newReg: BookingRegistration = {
-      ...regData,
-      id: 'reg-' + Date.now() + '-' + Math.random().toString(36).substr(2, 4),
-      slotId: targetSlot.id,
-      programTitle: targetSlot.programTitle,
-      date: targetSlot.date,
-      time: targetSlot.startTime + ' - ' + targetSlot.endTime,
-      location: targetSlot.location,
-      createdAt: new Date().toISOString(),
-      status: 'Confirmed'
-    };
-
-    setSlots(prev => prev.map(s => {
-      if (s.id === slotId) {
-        return {
-          ...s,
-          registrations: [...s.registrations, newReg]
-        };
-      }
-      return s;
-    }));
-
-    return { success: true, registration: newReg };
-  };
-
-  const cancelRegistration = (slotId: string, registrationId: string) => {
-    setSlots(prev => prev.map(s => {
-      if (s.id === slotId) {
-        return {
-          ...s,
-          registrations: s.registrations.filter(r => r.id !== registrationId)
-        };
-      }
-      return s;
-    }));
+  const bookSlot = async (requestId: string, slotId: string, details: BookingRequest): Promise<BookingReceipt> => {
+    const { booking } = await api.book(requestId, slotId, details);
+    setSlots(prev => prev.map(s => s.id === slotId ? { ...s, bookedCount: booking.bookedCount } : s));
+    return booking;
   };
 
   // Video Management
@@ -279,32 +268,23 @@ export const SiteProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   // Inquiries
-  const submitInquiry = (inqData: Omit<InquirySubmission, 'id' | 'createdAt' | 'status'>) => {
-    const newInq: InquirySubmission = {
-      ...inqData,
-      id: 'inq-' + Date.now(),
-      createdAt: new Date().toISOString(),
-      status: 'New'
-    };
-    setInquiries(prev => [newInq, ...prev]);
+  const submitInquiry = async (requestId: string, inquiry: InquiryRequest) => {
+    await api.inquire(requestId, inquiry);
   };
-  const updateInquiryStatus = (id: string, status: InquirySubmission['status']) => {
-    setInquiries(prev => prev.map(i => i.id === id ? { ...i, status } : i));
-  };
-  const deleteInquiry = (id: string) => {
-    setInquiries(prev => prev.filter(i => i.id !== id));
-  };
+  const updateInquiryStatus = (id: string, status: InquirySubmission['status']) =>
+    fromServer(api.setInquiryStatus(id, status));
+  const deleteInquiry = (id: string) => fromServer(api.deleteInquiry(id));
 
   // JSON Portability
   const exportDataJSON = () => {
     const backup = {
       programs,
-      slots,
+      slots: adminData?.slots,
       videos,
       testimonials,
       announcement,
       settings,
-      inquiries,
+      inquiries: adminData?.inquiries,
       exportedAt: new Date().toISOString(),
       version: '1.0'
     };
@@ -315,12 +295,10 @@ export const SiteProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       const data = JSON.parse(jsonStr);
       if (data.programs) setPrograms(data.programs);
-      if (data.slots) setSlots(data.slots);
       if (data.videos) setVideos(data.videos);
       if (data.testimonials) setTestimonials(data.testimonials);
       if (data.announcement) setAnnouncement(data.announcement);
-      if (data.settings) setSettings(data.settings);
-      if (data.inquiries) setInquiries(data.inquiries);
+      if (data.settings) setSettings(withoutPasscode(data.settings));
       return true;
     } catch (e) {
       console.error('Import error', e);
@@ -330,12 +308,10 @@ export const SiteProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const resetToDefaults = () => {
     setPrograms(INITIAL_PROGRAMS);
-    setSlots(INITIAL_SLOTS);
     setVideos(INITIAL_VIDEOS);
     setTestimonials(INITIAL_TESTIMONIALS);
     setAnnouncement(INITIAL_ANNOUNCEMENT);
     setSettings(INITIAL_SETTINGS);
-    setInquiries([]);
     localStorage.clear();
   };
 
@@ -343,15 +319,22 @@ export const SiteProvider: React.FC<{ children: React.ReactNode }> = ({ children
     <SiteContext.Provider value={{
       programs,
       slots,
+      scheduleStatus,
       videos,
       testimonials,
       announcement,
       settings,
-      inquiries,
       isAdminOpen,
       isAdminAuthenticated,
+      adminReady: adminData !== null,
+      adminSlots: adminData?.slots ?? [],
+      inquiries: adminData?.inquiries ?? [],
+      adminError,
       setIsAdminOpen,
-      setIsAdminAuthenticated,
+      checkAdminSession,
+      signIn,
+      signOut,
+      refreshAdminData,
       updateProgram,
       addProgram,
       deleteProgram,

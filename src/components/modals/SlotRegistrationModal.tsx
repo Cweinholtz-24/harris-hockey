@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { X, Calendar, Clock, MapPin, CheckCircle2, User, DollarSign, ShieldCheck } from 'lucide-react';
 import { ScheduleSlot } from '../../types';
 import { useSite } from '../../context/SiteContext';
+import { BookingReceipt, newRequestId } from '../../lib/api';
 
 interface SlotRegistrationModalProps {
   isOpen: boolean;
@@ -16,7 +17,7 @@ export const SlotRegistrationModal: React.FC<SlotRegistrationModalProps> = ({
   onClose,
   onOpenWaiver,
 }) => {
-  const { bookSlot } = useSite();
+  const { bookSlot, settings } = useSite();
   const [playerName, setPlayerName] = useState('');
   const [playerAge, setPlayerAge] = useState<number | string>(11);
   const [playerLevel, setPlayerLevel] = useState('Peewee');
@@ -28,7 +29,9 @@ export const SlotRegistrationModal: React.FC<SlotRegistrationModalProps> = ({
   const [notes, setNotes] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
   const [isSuccess, setIsSuccess] = useState(false);
-  const [receiptDetails, setReceiptDetails] = useState<any>(null);
+  const [receiptDetails, setReceiptDetails] = useState<BookingReceipt | null>(null);
+  const [isSending, setIsSending] = useState(false);
+  const [requestId, setRequestId] = useState(newRequestId);
 
   useEffect(() => {
     if (slot) {
@@ -41,6 +44,7 @@ export const SlotRegistrationModal: React.FC<SlotRegistrationModalProps> = ({
       }
       setIsSuccess(false);
       setErrorMsg('');
+      setRequestId(newRequestId());
     }
   }, [slot]);
 
@@ -66,10 +70,11 @@ export const SlotRegistrationModal: React.FC<SlotRegistrationModalProps> = ({
     ? slot.doublePrice 
     : slot.singlePrice;
 
-  const remainingSpots = slot.maxCapacity - slot.registrations.length;
+  const remainingSpots = slot.maxCapacity - (isSuccess && receiptDetails ? receiptDetails.bookedCount : slot.bookedCount);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSending) return;
     if (!playerName || !parentName || !parentEmail || !parentPhone) {
       setErrorMsg('Please complete all required fields.');
       return;
@@ -79,24 +84,25 @@ export const SlotRegistrationModal: React.FC<SlotRegistrationModalProps> = ({
       return;
     }
 
-    const res = bookSlot(slot.id, {
-      playerName,
-      playerAge,
-      playerLevel,
-      parentName,
-      parentEmail,
-      parentPhone,
-      sessionChoice,
-      pricePaid: currentPrice,
-      notes
-    });
-
-    if (res.success && res.registration) {
+    setIsSending(true);
+    setErrorMsg('');
+    try {
+      setReceiptDetails(await bookSlot(requestId, slot.id, {
+        playerName,
+        playerAge,
+        playerLevel,
+        parentName,
+        parentEmail,
+        parentPhone,
+        sessionChoice,
+        notes,
+        waiverAccepted: agreedToWaiver
+      }));
       setIsSuccess(true);
-      setReceiptDetails(res.registration);
-      setErrorMsg('');
-    } else {
-      setErrorMsg(res.error || 'Failed to complete registration.');
+    } catch (error) {
+      setErrorMsg(`${(error as Error).message} If it keeps happening, call ${settings.phone} to book.`);
+    } finally {
+      setIsSending(false);
     }
   };
 
@@ -170,13 +176,13 @@ export const SlotRegistrationModal: React.FC<SlotRegistrationModalProps> = ({
                 Registration Confirmed!
               </h4>
               <p className="text-slate-300 text-sm max-w-md mx-auto mb-4">
-                You're all set for <strong className="text-white">{receiptDetails.programTitle}</strong>! A confirmation has been recorded for <strong className="text-hockey-ice">{receiptDetails.playerName}</strong>.
+                You're all set for <strong className="text-white">{receiptDetails.programTitle}</strong>! The booking is saved for <strong className="text-hockey-ice">{receiptDetails.playerName}</strong>.
               </p>
 
               <div className="bg-hockey-card p-4 rounded-xl border border-slate-800 text-left text-xs space-y-2 mb-6 max-w-md mx-auto">
                 <div className="flex justify-between">
                   <span className="text-slate-400">Confirmation ID:</span>
-                  <span className="font-mono text-white font-bold">{receiptDetails.id}</span>
+                  <span className="font-mono text-white font-bold">{receiptDetails.id.slice(0, 8).toUpperCase()}</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-slate-400">Date & Time:</span>
@@ -188,7 +194,7 @@ export const SlotRegistrationModal: React.FC<SlotRegistrationModalProps> = ({
                 </div>
                 <div className="flex justify-between">
                   <span className="text-slate-400">Registration Fee:</span>
-                  <span className="text-emerald-400 font-bold">${receiptDetails.pricePaid}</span>
+                  <span className="text-emerald-400 font-bold">${receiptDetails.price}</span>
                 </div>
               </div>
 
@@ -201,12 +207,6 @@ export const SlotRegistrationModal: React.FC<SlotRegistrationModalProps> = ({
             </div>
           ) : (
             <form onSubmit={handleSubmit} className="space-y-4">
-              {errorMsg && (
-                <div className="p-3 bg-red-500/20 border border-red-500/40 rounded-xl text-red-300 text-xs font-semibold">
-                  {errorMsg}
-                </div>
-              )}
-
               {/* Single vs Double Pricing Option if clinic offers double */}
               {slot.doublePrice && (
                 <div className="p-3 bg-hockey-card rounded-xl border border-hockey-ice/30">
@@ -326,7 +326,7 @@ export const SlotRegistrationModal: React.FC<SlotRegistrationModalProps> = ({
 
               <div>
                 <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1">
-                  Email Address (for receipt & reminders) *
+                  Email Address *
                 </label>
                 <input
                   type="email"
@@ -377,6 +377,12 @@ export const SlotRegistrationModal: React.FC<SlotRegistrationModalProps> = ({
                 </label>
               </div>
 
+              {errorMsg && (
+                <div role="alert" className="p-3 bg-red-500/20 border border-red-500/40 rounded-xl text-red-300 text-xs font-semibold">
+                  {errorMsg}
+                </div>
+              )}
+
               {/* Total & Submit */}
               <div className="pt-2 flex items-center justify-between gap-4 border-t border-slate-800">
                 <div>
@@ -387,10 +393,11 @@ export const SlotRegistrationModal: React.FC<SlotRegistrationModalProps> = ({
                 </div>
                 <button
                   type="submit"
-                  className="px-6 py-3 bg-gradient-to-r from-hockey-blue to-hockey-ice hover:from-blue-600 hover:to-cyan-400 text-hockey-navy font-black tracking-wider uppercase rounded-xl transition-all shadow-lg text-sm flex items-center gap-2"
+                  disabled={isSending}
+                  className="disabled:opacity-60 px-6 py-3 bg-gradient-to-r from-hockey-blue to-hockey-ice hover:from-blue-600 hover:to-cyan-400 text-hockey-navy font-black tracking-wider uppercase rounded-xl transition-all shadow-lg text-sm flex items-center gap-2"
                 >
                   <CheckCircle2 className="w-4 h-4" />
-                  Confirm Registration
+                  {isSending ? 'Sending...' : 'Confirm Registration'}
                 </button>
               </div>
             </form>

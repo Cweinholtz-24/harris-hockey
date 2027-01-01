@@ -21,6 +21,9 @@
     "noFallthroughCasesInSwitch": true
   },
   "include": [
-    "src"
+    "src",
+    "api",
+    "server",
+    "tests"
   ]
 }

@@ -14,7 +14,9 @@ export const SlotManagerModal: React.FC<SlotManagerModalProps> = ({
   editSlot,
   onClose,
 }) => {
-  const { programs, addSlot, updateSlot, addRecurringClinicSeries } = useSite();
+  const { programs, addSlot, updateSlot, addRecurringClinicSeries, adminError } = useSite();
+  const [saving, setSaving] = useState(false);
+  const [saveFailed, setSaveFailed] = useState(false);
 
   const [mode, setMode] = useState<'single' | 'recurring'>('single');
   const [programId, setProgramId] = useState('spring-summer-clinics');
@@ -36,6 +38,7 @@ export const SlotManagerModal: React.FC<SlotManagerModalProps> = ({
   const [selectedDayOfWeek, setSelectedDayOfWeek] = useState<number>(6); // 6 = Saturday
 
   useEffect(() => {
+    setSaveFailed(false);
     if (editSlot) {
       setProgramId(editSlot.programId);
       setProgramTitle(editSlot.programTitle);
@@ -46,7 +49,7 @@ export const SlotManagerModal: React.FC<SlotManagerModalProps> = ({
       setInstructor(editSlot.instructor);
       setMaxCapacity(editSlot.maxCapacity);
       setSinglePrice(editSlot.singlePrice);
-      setDoublePrice(editSlot.doublePrice);
+      setDoublePrice(editSlot.doublePrice ?? undefined);
       setSessionType(editSlot.sessionType);
       setAgeGroup(editSlot.ageGroup || '');
       setNotes(editSlot.notes || '');
@@ -93,11 +96,12 @@ export const SlotManagerModal: React.FC<SlotManagerModalProps> = ({
     }
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    let saved: Promise<boolean>;
 
     if (editSlot) {
-      updateSlot({
+      saved = updateSlot({
         ...editSlot,
         programId,
         programTitle,
@@ -123,7 +127,7 @@ export const SlotManagerModal: React.FC<SlotManagerModalProps> = ({
         recurringDates.push(nextDate.toISOString().split('T')[0]);
       }
 
-      addRecurringClinicSeries({
+      saved = addRecurringClinicSeries({
         programId,
         programTitle,
         date,
@@ -139,7 +143,7 @@ export const SlotManagerModal: React.FC<SlotManagerModalProps> = ({
         notes
       }, recurringDates);
     } else {
-      addSlot({
+      saved = addSlot({
         programId,
         programTitle,
         date,
@@ -156,7 +160,11 @@ export const SlotManagerModal: React.FC<SlotManagerModalProps> = ({
       });
     }
 
-    onClose();
+    setSaving(true);
+    const ok = await saved;
+    setSaving(false);
+    setSaveFailed(!ok);
+    if (ok) onClose();
   };
 
   if (!isOpen) return null;
@@ -197,6 +205,12 @@ export const SlotManagerModal: React.FC<SlotManagerModalProps> = ({
 
         {/* Form Body */}
         <form onSubmit={handleSubmit} className="p-6 space-y-4 max-h-[75vh] overflow-y-auto">
+          {saveFailed && (
+            <div role="alert" className="p-3 bg-red-500/20 border border-red-500/40 rounded-xl text-red-300 text-xs font-semibold">
+              Not saved: {adminError}
+            </div>
+          )}
+
           {/* Mode Switcher if creating new */}
           {!editSlot && (
             <div className="flex rounded-xl bg-hockey-navy p-1 border border-slate-800">
@@ -437,9 +451,10 @@ export const SlotManagerModal: React.FC<SlotManagerModalProps> = ({
             </button>
             <button
               type="submit"
-              className="px-6 py-2.5 bg-gradient-to-r from-hockey-blue to-hockey-ice hover:from-blue-600 hover:to-cyan-400 text-hockey-navy text-xs font-black uppercase tracking-wider rounded-xl shadow-lg flex items-center gap-1.5"
+              disabled={saving}
+              className="disabled:opacity-60 px-6 py-2.5 bg-gradient-to-r from-hockey-blue to-hockey-ice hover:from-blue-600 hover:to-cyan-400 text-hockey-navy text-xs font-black uppercase tracking-wider rounded-xl shadow-lg flex items-center gap-1.5"
             >
-              {editSlot ? 'Save Changes' : mode === 'recurring' ? `Generate ${recurringWeeks} Sessions` : 'Add Session'}
+              {saving ? 'Saving...' : editSlot ? 'Save Changes' : mode === 'recurring' ? `Generate ${recurringWeeks} Sessions` : 'Add Session'}
             </button>
           </div>
         </form>
