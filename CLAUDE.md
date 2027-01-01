@@ -149,7 +149,7 @@ The owner's standard for all sites (Jan 1, 2027, modelled on Firewall Atlas): se
 
 - **State**: see Vercel (the project, Firewall). It is not written here because this repository is public. Changing it is the owner's decision.
 - **The rules live in Vercel** (the project, Firewall), not in this repo; look there before relying on them. In this order: (1) refuse paths this site does not have: `/wp-...`, `/xmlrpc.php`, `/.env`, `/.git`, `/.aws`, `/.vscode`, `/.ssh` (never `/.well-known`); (2) let programs through (Bypass): none needed today; (3) Bot Protection; (4) AI Bots on Log.
-- **Who calls this site without being a browser**: nobody; the site has no server code.
+- **Who calls this site without being a browser**: nobody. Everything under `/api/` is called by this site's own pages.
 - **Bot Protection stops every program** that Vercel has not verified (Google, Bing, Stripe and PayPal are verified). A new address that a program calls gets an exception in rule 2 before it ships, and only when that address checks a key, a signature or a sign-in itself or is meant to be public.
 - **A new rule runs on Log for about three days** before it challenges anybody. Only rule 1 may start at once.
 - **robots.txt**: none yet; `vercel.json` answers every unknown address with the app, `/robots.txt` too. The file is public: never use it to hide an address.
