@@ -38,21 +38,18 @@ export interface ScheduleSlot {
   instructor: string;
   maxCapacity: number; // 1 for private, 12-20 for clinics
   singlePrice: number; // e.g. 30
-  doublePrice?: number; // e.g. 50 (for back-to-backs)
+  doublePrice?: number | null; // e.g. 50 (for back-to-backs)
   sessionType: 'single' | 'double' | 'private' | 'team';
   ageGroup?: string; // e.g. "Squirt / Peewee (9-12 yrs)"
   notes?: string;
-  registrations: BookingRegistration[];
+  bookedCount: number;
+  registrations: BookingRegistration[]; // filled only for a signed-in coach
   isLocked?: boolean;
 }
 
 export interface BookingRegistration {
   id: string;
   slotId: string;
-  programTitle: string;
-  date: string;
-  time: string;
-  location: string;
   playerName: string;
   playerAge: number | string;
   playerLevel: string; // Mite, Squirt, Peewee, Bantam, Midget, Junior, Adult
@@ -60,10 +57,9 @@ export interface BookingRegistration {
   parentEmail: string;
   parentPhone: string;
   sessionChoice: 'single' | 'double' | 'standard';
-  pricePaid: number;
+  price: number;
   notes?: string;
   createdAt: string;
-  status: 'Confirmed' | 'Pending' | 'Cancelled' | 'Attended';
 }
 
 export interface InquirySubmission {
@@ -107,5 +103,4 @@ export interface SiteSettings {
   youtubeUrl: string;
   heroVideoUrl: string;
   heroVideoPoster: string;
-  adminPasscode: string;
 }

@@ -8,7 +8,7 @@ interface SlotCardProps {
 }
 
 export const SlotCard: React.FC<SlotCardProps> = ({ slot, onRegister }) => {
-  const registeredCount = slot.registrations.length;
+  const registeredCount = slot.bookedCount;
   const remainingSpots = slot.maxCapacity - registeredCount;
   const isFull = remainingSpots <= 0 || slot.isLocked;
 

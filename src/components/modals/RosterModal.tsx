@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { X, Users, Printer, Copy, Check, Calendar, Clock, MapPin, Mail, Phone } from 'lucide-react';
-import { ScheduleSlot } from '../../types';
+import { X, Users, Printer, Copy, Check, Calendar, Clock, MapPin, Mail, Phone, Trash2 } from 'lucide-react';
+import { BookingRegistration, ScheduleSlot } from '../../types';
+import { useSite } from '../../context/SiteContext';
+import { ConfirmModal } from './ConfirmModal';
 
 interface RosterModalProps {
   isOpen: boolean;
@@ -13,7 +15,9 @@ export const RosterModal: React.FC<RosterModalProps> = ({
   slot,
   onClose,
 }) => {
+  const { cancelRegistration, adminError } = useSite();
   const [copied, setCopied] = useState(false);
+  const [removeTarget, setRemoveTarget] = useState<BookingRegistration | null>(null);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -42,7 +46,7 @@ export const RosterModal: React.FC<RosterModalProps> = ({
       `Total Registered: ${slot.registrations.length} / ${slot.maxCapacity}`,
       `--------------------------------------------------`,
       ...slot.registrations.map((r, i) => 
-        `${i + 1}. [ ] ${r.playerName} (Age: ${r.playerAge}, Level: ${r.playerLevel}) - Parent: ${r.parentName} (${r.parentPhone}) - Choice: ${r.sessionChoice} - Status: ${r.status}`
+        `${i + 1}. [ ] ${r.playerName} (Age: ${r.playerAge}, Level: ${r.playerLevel}) - Parent: ${r.parentName} (${r.parentPhone}) - Choice: ${r.sessionChoice}`
       )
     ];
 
@@ -125,6 +129,11 @@ export const RosterModal: React.FC<RosterModalProps> = ({
 
         {/* Table / List */}
         <div className="p-6">
+          {adminError && (
+            <div role="alert" className="mb-4 p-3 bg-red-500/20 border border-red-500/40 rounded-xl text-red-300 text-xs font-semibold">
+              That did not go through: {adminError}
+            </div>
+          )}
           {slot.registrations.length === 0 ? (
             <div className="text-center py-12 text-slate-400">
               <Users className="w-12 h-12 mx-auto mb-3 opacity-40 text-slate-500" />
@@ -143,7 +152,7 @@ export const RosterModal: React.FC<RosterModalProps> = ({
                     <th className="py-2.5 px-3">Age / Tier</th>
                     <th className="py-2.5 px-3">Parent & Contact</th>
                     <th className="py-2.5 px-3">Session</th>
-                    <th className="py-2.5 px-3">Status</th>
+                    <th className="py-2.5 px-3"><span className="sr-only">Remove</span></th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800">
@@ -175,13 +184,18 @@ export const RosterModal: React.FC<RosterModalProps> = ({
                       </td>
                       <td className="py-3 px-3 text-slate-300 capitalize">
                         <span className="px-2 py-0.5 bg-slate-800 border border-slate-700 rounded text-[11px]">
-                          {r.sessionChoice} (${r.pricePaid})
+                          {r.sessionChoice} (${r.price})
                         </span>
                       </td>
                       <td className="py-3 px-3">
-                        <span className="px-2 py-0.5 bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 rounded text-[11px] font-bold">
-                          {r.status}
-                        </span>
+                        <button
+                          onClick={() => setRemoveTarget(r)}
+                          aria-label={`Remove ${r.playerName}`}
+                          title="Remove booking"
+                          className="p-1 text-slate-400 hover:text-red-400"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
                       </td>
                     </tr>
                   ))}
@@ -191,6 +205,19 @@ export const RosterModal: React.FC<RosterModalProps> = ({
           )}
         </div>
       </div>
+
+      <ConfirmModal
+        isOpen={removeTarget !== null}
+        title="Remove Booking"
+        message={`Remove ${removeTarget?.playerName ?? ''} from this session? The spot opens up again. The family is not told, so let them know yourself.`}
+        confirmLabel="Remove Booking"
+        variant="danger"
+        onConfirm={() => {
+          if (removeTarget) cancelRegistration(removeTarget.id);
+          setRemoveTarget(null);
+        }}
+        onCancel={() => setRemoveTarget(null)}
+      />
     </div>
   );
 };

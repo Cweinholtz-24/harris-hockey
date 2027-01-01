@@ -1,9 +1,9 @@
 # Harris Hockey Official Website & CMS
 
 > **Project**: Harris Hockey Official Web Application, Scheduling & CMS Platform
-> **Repo**: Private Repository (`cweinholtz@24buffalo.com`)
-> **Live**: Local development on port 3000 (Vite)
-> **Last Updated**: August 2026
+> **Repo**: [Cweinholtz-24/harris-hockey](https://github.com/Cweinholtz-24/harris-hockey). It is **public**: no passcode, key, or real player or parent details in any file
+> **Live**: https://harris-hockey.vercel.app (Vercel). Local development on port 3000 (Vite)
+> **Last Updated**: January 2027
 
 ---
 
@@ -14,7 +14,8 @@
 | **Framework** | React 18 + TypeScript + Vite |
 | **Styling** | Tailwind CSS (Athletic theme: Midnight Navy, Ice Blue, Silver) |
 | **Icons** | Lucide React |
-| **State / CMS** | React Context (`SiteContext`) + LocalStorage persistence + JSON backup engine |
+| **Server** | Vercel Functions in `api/` (shared code in `server/`), PostgreSQL on Neon (`db/schema.sql`), coach emails through Brevo |
+| **State** | React Context (`SiteContext`). Schedule, bookings and inquiries live on the server; programs, videos, reviews and the banner are still saved in the browser they are edited in |
 | **Modals** | Accessible custom React modals (strictly adhering to `no-browser-dialogs.md`) |
 
 ---
@@ -25,8 +26,14 @@
 # Install dependencies
 npm install
 
-# Start local dev server
+# Start local dev server (also runs api/; reads .env.local, see "Settings")
 npm run dev
+
+# Server tests: need a PostgreSQL database of their own, and empty it
+TEST_DATABASE_URL=postgresql://user:password@127.0.0.1:5432/harris_test npm test
+
+# Create the tables in a new database (safe to repeat)
+psql "$DATABASE_URL" -f db/schema.sql
 
 # Compile TypeScript & production build
 npm run build
@@ -43,6 +50,11 @@ git push origin master
 ## 3. Architecture Overview
 
 ```
+api/                         # One file per address: schedule, bookings, inquiries, admin/*
+server/                      # Shared by api/: db, auth (Admin sign-in), fields (checks), slots, email, http
+db/schema.sql                # Every table
+tests/api.test.ts            # The server, against a real PostgreSQL
+
 src/
 ├── assets/                  # Logos and static media (logo.png)
 ├── components/
@@ -72,9 +84,11 @@ src/
 │   ├── TestimonialsSection.tsx
 │   └── VideoShowcase.tsx
 ├── context/
-│   └── SiteContext.tsx      # Master reactive state, conflict checking, and persistence
+│   └── SiteContext.tsx      # Master reactive state; talks to the server through lib/api.ts
 ├── data/
 │   └── initialData.ts       # Initial program specifications from website template.docx
+├── lib/
+│   └── api.ts               # Every call to the server
 ├── types/
 │   └── index.ts             # Complete TypeScript interfaces
 ├── utils/
@@ -86,10 +100,10 @@ src/
 
 ---
 
-## 4. Admin Portal & Passcode
+## 4. Admin Portal, Passcode & Settings
 
 - **Access Point**: Shield / Lock icon in the header / footer or direct trigger in UI.
-- **Default Passcode**: `hockey2026` (customizable inside Admin settings).
+- **Passcode**: only in Vercel (`ADMIN_PASSCODE`), checked by the server (`server/auth.ts`). Never write it in this repository. The one that used to be printed here is public and must not be used again.
 - **Core Admin Features**:
   1. **Calendar & Slots**: Month, Week, and Table agenda views with capacity tracking.
   2. **1-Click Batch Recurring Clinic Generator**: Generate multi-week clinic series in 1 click.
@@ -98,12 +112,31 @@ src/
   5. **Video Manager**: Live paste YouTube (shorts/standard), Vimeo, or MP4 URLs with auto-parser and live preview.
   6. **Program & Pricing Editor**: Edit all 6 programs, bullet points, and pricing without code changes.
   7. **Inquiries Inbox**: Manage custom booking requests.
-  8. **1-Click Backup / Restore**: Export and restore JSON backups anytime.
+  8. **1-Click Backup / Restore**: Exports everything; an import brings back website content only.
+
+### Settings (Vercel, the project, Settings, Environment Variables)
+
+| Name | What it is |
+|---|---|
+| `ADMIN_PASSCODE` | The coaches' passcode, at least 12 characters. Admin stays closed without it. Changing it signs every browser out |
+| `DATABASE_URL` | The Neon database. Previews use a database branch of their own |
+| `BREVO_API_KEY` | Key for sending the coach's emails |
+| `BOOKING_EMAIL_FROM` | Sender address, verified in Brevo |
+| `BOOKING_EMAIL_TO` | Who is told about a booking or an inquiry (commas between several) |
+
+Without the three email settings a booking is still saved and the function log says that no email went out. A changed setting takes effect with the next deployment.
+
+### Bookings and inquiries
+
+- **Saved first, emailed second.** A parent is told "confirmed" only after the server saved it; a failed email never undoes a booking.
+- **The server decides**: spots, price, closed and past sessions are checked in `api/bookings.ts` with the session row locked, so two people cannot take the same last spot. The same form sent twice (`requestId`) is one booking.
+- **Visitors never see who is booked.** `/api/schedule` answers counts only. Player and parent details leave the server only through `requireAdmin`. Notes can be medical and are never in the email.
+- **The schedule** a visitor sees can be up to a minute old (`s-maxage=60`), which keeps the database asleep between visits.
 
 ---
 
 ## 5. Security & Code Conventions
 
 1. **No Browser Dialogs Rule**: NEVER use `window.confirm()`, `window.alert()`, or `window.prompt()`. Always use custom React modal components (`ConfirmModal`, etc.).
-2. **Conflict-Free Scheduling**: Slot bookings strictly validate remaining spots against `maxCapacity` and prevent overlapping reservations.
+2. **Conflict-Free Scheduling**: The server checks remaining spots against `maxCapacity` for every booking.
 3. **Responsive Mobile-First**: Coaches can manage rosters, attendance, and open slots from their smartphone at the rink.

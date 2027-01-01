@@ -28,7 +28,7 @@ export const AdminCalendar: React.FC<AdminCalendarProps> = ({
   onOpenSlotManager,
   onOpenRoster,
 }) => {
-  const { slots, deleteSlot, updateSlot, duplicateSlot } = useSite();
+  const { adminSlots: slots, deleteSlot, updateSlot, duplicateSlot } = useSite();
   const [viewMode, setViewMode] = useState<'agenda' | 'table'>('agenda');
   const [selectedFilter, setSelectedFilter] = useState<'all' | 'clinics' | 'private' | 'off-ice'>('all');
   const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
@@ -40,12 +40,14 @@ export const AdminCalendar: React.FC<AdminCalendarProps> = ({
     return true;
   }).sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
 
+  const playersOfDeleteTarget = slots.find(s => s.id === deleteTargetId)?.registrations.length ?? 0;
+
   // Aggregate stats
   const totalSlots = slots.length;
   const totalRegistrations = slots.reduce((acc, s) => acc + s.registrations.length, 0);
   const totalCapacity = slots.reduce((acc, s) => acc + s.maxCapacity, 0);
   const totalRevenue = slots.reduce((acc, s) => {
-    return acc + s.registrations.reduce((rAcc, r) => rAcc + r.pricePaid, 0);
+    return acc + s.registrations.reduce((rAcc, r) => rAcc + r.price, 0);
   }, 0);
 
   return (
@@ -279,7 +281,9 @@ export const AdminCalendar: React.FC<AdminCalendarProps> = ({
       <ConfirmModal
         isOpen={deleteTargetId !== null}
         title="Delete Ice Session"
-        message="Are you sure you want to remove this scheduled session? All registered players for this session will be affected."
+        message={playersOfDeleteTarget === 0
+          ? 'Are you sure you want to remove this scheduled session? Nobody is registered for it.'
+          : `${playersOfDeleteTarget} ${playersOfDeleteTarget === 1 ? 'player is' : 'players are'} registered. Deleting the session also deletes their bookings and contact details, and nobody is told. Copy the roster first if you still need to reach them.`}
         confirmLabel="Delete Session"
         variant="danger"
         onConfirm={() => {

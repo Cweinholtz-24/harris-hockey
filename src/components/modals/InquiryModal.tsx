@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { X, Send, CheckCircle2, Calendar, MapPin, Sparkles } from 'lucide-react';
 import { useSite } from '../../context/SiteContext';
+import { newRequestId } from '../../lib/api';
 
 interface InquiryModalProps {
   isOpen: boolean;
@@ -13,7 +14,7 @@ export const InquiryModal: React.FC<InquiryModalProps> = ({
   preSelectedProgram = '',
   onClose,
 }) => {
-  const { programs, submitInquiry } = useSite();
+  const { programs, submitInquiry, settings } = useSite();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
@@ -22,6 +23,9 @@ export const InquiryModal: React.FC<InquiryModalProps> = ({
   const [playerAgeLevel, setPlayerAgeLevel] = useState('Peewee (11-12 yrs)');
   const [message, setMessage] = useState('');
   const [isSubmitted, setIsSubmitted] = useState(false);
+  const [isSending, setIsSending] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
+  const [requestId, setRequestId] = useState(newRequestId);
 
   useEffect(() => {
     if (preSelectedProgram) {
@@ -47,25 +51,34 @@ export const InquiryModal: React.FC<InquiryModalProps> = ({
 
   if (!isOpen) return null;
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name || !email || !phone) return;
+    if (!name || !email || !phone || isSending) return;
 
-    submitInquiry({
-      name,
-      email,
-      phone,
-      programInterest,
-      preferredLocation,
-      playerAgeLevel,
-      message
-    });
-
-    setIsSubmitted(true);
+    setIsSending(true);
+    setErrorMsg('');
+    try {
+      await submitInquiry(requestId, {
+        name,
+        email,
+        phone,
+        programInterest,
+        preferredLocation,
+        playerAgeLevel,
+        message
+      });
+      setIsSubmitted(true);
+      setRequestId(newRequestId());
+    } catch (error) {
+      setErrorMsg(`${(error as Error).message} Your inquiry was not sent. If it keeps happening, call ${settings.phone}.`);
+    } finally {
+      setIsSending(false);
+    }
   };
 
   const handleResetAndClose = () => {
     setIsSubmitted(false);
+    setErrorMsg('');
     setName('');
     setEmail('');
     setPhone('');
@@ -236,13 +249,20 @@ export const InquiryModal: React.FC<InquiryModalProps> = ({
                 />
               </div>
 
+              {errorMsg && (
+                <div role="alert" className="p-3 bg-red-500/20 border border-red-500/40 rounded-xl text-red-300 text-xs font-semibold">
+                  {errorMsg}
+                </div>
+              )}
+
               <div className="pt-2">
                 <button
                   type="submit"
-                  className="w-full py-3.5 bg-gradient-to-r from-hockey-blue to-hockey-ice hover:from-blue-600 hover:to-cyan-400 text-hockey-navy font-black tracking-wider uppercase rounded-xl transition-all shadow-lg shadow-hockey-ice/20 flex items-center justify-center gap-2 text-sm"
+                  disabled={isSending}
+                  className="disabled:opacity-60 w-full py-3.5 bg-gradient-to-r from-hockey-blue to-hockey-ice hover:from-blue-600 hover:to-cyan-400 text-hockey-navy font-black tracking-wider uppercase rounded-xl transition-all shadow-lg shadow-hockey-ice/20 flex items-center justify-center gap-2 text-sm"
                 >
                   <Send className="w-4 h-4" />
-                  Submit Inquiry
+                  {isSending ? 'Sending...' : 'Submit Inquiry'}
                 </button>
               </div>
             </form>

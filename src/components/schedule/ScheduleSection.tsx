@@ -9,7 +9,7 @@ interface ScheduleSectionProps {
 }
 
 export const ScheduleSection: React.FC<ScheduleSectionProps> = ({ onRegisterSlot }) => {
-  const { slots } = useSite();
+  const { slots, scheduleStatus, settings } = useSite();
   const [selectedProgram, setSelectedProgram] = useState<string>('All');
   const [selectedLocation, setSelectedLocation] = useState<string>('All');
   const [dateFilter, setDateFilter] = useState<string>('');
@@ -47,7 +47,7 @@ export const ScheduleSection: React.FC<ScheduleSectionProps> = ({ onRegisterSlot
             Upcoming Open Sessions & Clinics
           </h2>
           <p className="text-slate-300 text-sm sm:text-base leading-relaxed">
-            Select an open clinic date or 1-on-1 ice slot below to register directly. Real-time availability is guaranteed to avoid conflicts.
+            Select an open clinic date or 1-on-1 ice slot below to register directly. Your spot is saved as soon as you see the confirmation.
           </p>
         </div>
 
@@ -105,7 +105,24 @@ export const ScheduleSection: React.FC<ScheduleSectionProps> = ({ onRegisterSlot
         </div>
 
         {/* Slots Grid */}
-        {filteredSlots.length === 0 ? (
+        {scheduleStatus !== 'ready' || slots.length === 0 ? (
+          <div className="text-center py-16 px-4 glass-panel rounded-2xl border border-slate-800" role="status">
+            <Calendar className="w-12 h-12 text-slate-500 mx-auto mb-3" />
+            <h4 className="text-lg font-bold text-white mb-1">
+              {scheduleStatus === 'loading' && 'Loading the schedule...'}
+              {scheduleStatus === 'failed' && 'The schedule could not be loaded'}
+              {scheduleStatus === 'ready' && 'No open sessions right now'}
+            </h4>
+            {scheduleStatus !== 'loading' && (
+              <p className="text-xs text-slate-400">
+                {scheduleStatus === 'failed'
+                  ? 'Please try again in a minute, or call '
+                  : 'New ice times are added here as they are set. To ask about one, call '}
+                <a href={`tel:${settings.phone.replace(/\D/g, '')}`} className="text-hockey-ice underline">{settings.phone}</a>.
+              </p>
+            )}
+          </div>
+        ) : filteredSlots.length === 0 ? (
           <div className="text-center py-16 glass-panel rounded-2xl border border-slate-800">
             <AlertCircle className="w-12 h-12 text-slate-500 mx-auto mb-3" />
             <h4 className="text-lg font-bold text-white mb-1">No sessions match your filters</h4>
