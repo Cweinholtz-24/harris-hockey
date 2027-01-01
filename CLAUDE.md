@@ -167,7 +167,7 @@ The owner's standard for all sites (Jan 1, 2027, modelled on Firewall Atlas): se
 
 As of January 1, 2027. The open items are in `task.md`.
 
-- **Bookings on the server** (pull request 3) are not live yet. The live site still keeps bookings in the visitor's own browser.
-- **Working on the preview with the real database**: the schedule, a booking, the same form sent twice, a full session refused, an inquiry.
-- **Not tested yet**: the Admin sign-in and a real email. Both wait for the four settings in section 4 (all but `DATABASE_URL`), which the owner adds later.
-- **Then**: redeploy the preview, test both, remove the test data, and merge only when the owner says so. A merge to master is live at once.
+- **Bookings on the server** went live with pull request 3, merged on the owner's word before the four settings below were in.
+- **Waiting on the owner**: `ADMIN_PASSCODE`, `BREVO_API_KEY`, `BOOKING_EMAIL_FROM` and `BOOKING_EMAIL_TO` in Vercel. Without them nobody can sign in to Admin, so the schedule stays empty and takes no bookings. Inquiries are saved in the database, but nobody is emailed.
+- **Tested on the preview with the real database**: the schedule, a booking, the same form sent twice, a full session refused, an inquiry. The test data is removed.
+- **Not tested yet**: the Admin sign-in and a real email. After the settings are in, redeploy production and test both.
