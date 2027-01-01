@@ -3,7 +3,7 @@
 > **Project**: Harris Hockey Official Web Application, Scheduling & CMS Platform
 > **Repo**: [Cweinholtz-24/harris-hockey](https://github.com/Cweinholtz-24/harris-hockey). It is **public**: no passcode, key, or real player or parent details in any file
 > **Live**: https://harris-hockey.vercel.app (Vercel). Local development on port 3000 (Vite)
-> **Last Updated**: January 2027
+> **Last Updated**: January 1, 2027
 
 ---
 
@@ -119,12 +119,19 @@ src/
 | Name | What it is |
 |---|---|
 | `ADMIN_PASSCODE` | The coaches' passcode, at least 12 characters. Admin stays closed without it. Changing it signs every browser out |
-| `DATABASE_URL` | The Neon database. Previews use a database branch of their own |
+| `DATABASE_URL` | The Neon database. Set by the Neon connection in Vercel (Storage), together with other Neon settings that this site does not use |
 | `BREVO_API_KEY` | Key for sending the coach's emails |
 | `BOOKING_EMAIL_FROM` | Sender address, verified in Brevo |
 | `BOOKING_EMAIL_TO` | Who is told about a booking or an inquiry (commas between several) |
 
 Without the three email settings a booking is still saved and the function log says that no email went out. A changed setting takes effect with the next deployment.
+
+### Database (Neon, made through Vercel Storage)
+
+- **Previews and production share one database** until "Create database branch for deployment: Preview" is ticked in Vercel (Storage, the database, Projects, Update Project Connection). Until then a test on a preview writes to the real lists, so remove it afterwards.
+- **Schema changes**: edit `db/schema.sql` and run it on the `main` database branch. Preview branches are copies of `main`.
+- **Redeploy after a changed setting** from the git branch. Redeploying an old deployment keeps its old settings.
+- Neon Auth came with the database and is not used. The Neon Data API is off and must stay off: it would put the tables on the internet.
 
 ### Bookings and inquiries
 
@@ -153,3 +160,14 @@ The owner's standard for all sites (Jan 1, 2027, modelled on Firewall Atlas): se
 - **Bot Protection stops every program** that Vercel has not verified (Google, Bing, Stripe and PayPal are verified). A new address that a program calls gets an exception in rule 2 before it ships, and only when that address checks a key, a signature or a sign-in itself or is meant to be public.
 - **A new rule runs on Log for about three days** before it challenges anybody. Only rule 1 may start at once.
 - **robots.txt**: none yet; `vercel.json` answers every unknown address with the app, `/robots.txt` too. The file is public: never use it to hide an address.
+
+---
+
+## 7. Current State & Next Steps
+
+As of January 1, 2027. The open items are in `task.md`.
+
+- **Bookings on the server** (pull request 3) are not live yet. The live site still keeps bookings in the visitor's own browser.
+- **Working on the preview with the real database**: the schedule, a booking, the same form sent twice, a full session refused, an inquiry.
+- **Not tested yet**: the Admin sign-in and a real email. Both wait for the four settings in section 4 (all but `DATABASE_URL`), which the owner adds later.
+- **Then**: redeploy the preview, test both, remove the test data, and merge only when the owner says so. A merge to master is live at once.
